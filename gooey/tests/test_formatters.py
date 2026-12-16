@@ -89,3 +89,52 @@ class TestFormatters(unittest.TestCase):
 
         # Optional argument, with nargs
         multifilechooser_helper(["-f", "--file"])
+
+    def test_general_with_nargs_quotes_shell_metacharacters(self):
+        """
+        Regression test for the OS command injection: values for
+        arguments declared with `nargs` must be quoted before being
+        interpolated into the shell command string, so that shell
+        metacharacters inside a value (e.g. `&` in a filename) can't
+        break out into new commands.
+        """
+        metadata = {'commands': ['--file'], 'nargs': '+'}
+        result = formatters.general(metadata, 'song.txt && id')
+        self.assertTrue(result.startswith('--file '))
+        payload = result[len('--file '):]
+        # every word must survive as a *quoted* shell word: splitting
+        # the payload must give back exactly the original words, with
+        # nothing left over for the shell to interpret
+        self.assertEqual(shlex.split(payload), ['song.txt', '&&', 'id'])
+        self.assertNotEqual(payload, 'song.txt && id')
+
+    def test_general_with_nargs_preserves_multiple_arguments(self):
+        """
+        Quoting must not collapse several arguments into one: a value
+        holding multiple space-separated arguments (as produced for
+        `nargs` inputs, including pre-quoted defaults) must still
+        arrive at the child process as multiple arguments.
+        """
+        metadata = {'commands': ['--foo'], 'nargs': '+'}
+        result = formatters.general(metadata, '"a b" "c"')
+        payload = result[len('--foo '):]
+        self.assertEqual(shlex.split(payload), ['a b', 'c'])
+
+    def test_general_with_nargs_unbalanced_quotes_treated_as_single_value(self):
+        """
+        A value with unbalanced quotes (e.g. `it's.txt`, where the
+        apostrophe looks like an opening quote to the shell) must not
+        break argument splitting: it is treated as one argument and
+        quoted whole.
+        """
+        metadata = {'commands': ['--file'], 'nargs': '+'}
+        result = formatters.general(metadata, "it's.txt")
+        payload = result[len('--file '):]
+        self.assertEqual(shlex.split(payload), ["it's.txt"])
+
+    def test_general_without_nargs_still_quotes(self):
+        """Sanity check: the non-nargs path keeps its existing behavior."""
+        metadata = {'commands': ['--msg']}
+        self.assertEqual(
+            formatters.general(metadata, 'hello & world'),
+            '--msg ' + quote('hello & world'))

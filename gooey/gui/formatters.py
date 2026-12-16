@@ -1,4 +1,5 @@
 import os
+import shlex
 
 import itertools
 
@@ -67,12 +68,49 @@ def listbox(meta, value):
         return ' '.join(map(quote, value)) if value else ''
 
 
+def strip_wrapping_quotes(token):
+    """
+    Remove one layer of surrounding double quotes from a token.
+
+    Needed on Windows, where shlex has to run in non-posix mode
+    (so backslashes in paths survive) and therefore keeps quote
+    characters as part of the tokens it returns.
+    """
+    if len(token) >= 2 and token.startswith('"') and token.endswith('"'):
+        return token[1:-1]
+    return token
+
+
+def quote_nargs_value(value):
+    """
+    Quote a (possibly multi-argument) value for safe interpolation
+    into the shell command string.
+
+    `nargs` arguments arrive as a single string which may hold several
+    space-separated arguments. Split it back into individual arguments
+    and quote each one, so shell metacharacters inside any single value
+    (e.g. `&` in a filename) can't break out into new commands.
+    """
+    try:
+        # POSIX shells understand quoting, so let shlex honor (and strip)
+        # it; cmd.exe doesn't, so split naively there and strip one layer
+        # of double quotes ourselves below.
+        tokens = shlex.split(str(value), posix=(os.name != 'nt'))
+    except ValueError:
+        # unbalanced quotes or similar: treat the whole thing as one
+        # argument rather than failing
+        tokens = [str(value)]
+    if os.name == 'nt':
+        tokens = [strip_wrapping_quotes(token) for token in tokens]
+    return ' '.join(quote(token) for token in tokens)
+
+
 def general(metadata, value):
     if metadata.get('commands') and value:
         if not metadata.get('nargs'):
             v = quote(value)
         else:
-            v = value
+            v = quote_nargs_value(value)
         return u'{0} {1}'.format(metadata['commands'][0], v)
     else:
         if not value:
@@ -80,5 +118,5 @@ def general(metadata, value):
         elif not metadata.get('nargs'):
             return quote(value)
         else:
-            return value
+            return quote_nargs_value(value)
 
