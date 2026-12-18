@@ -387,6 +387,35 @@ class TestGooeyApplication(unittest.TestCase):
         }
 
 
+    def testProgressBarHiddenWhenDisabled(self):
+        # Issue #722: The progress bar stays hidden while the program runs when
+        # disable_progress_bar_animation=True. Each case starts a run with the
+        # program itself mocked, then reads back whether the bar is shown.
+        testcases = [
+            # C1: disable_progress_bar_animation is not set (default False).
+            # Expected: The progress bar is shown.
+            ({}, True),
+            # C2: disable_progress_bar_animation is explicitly False.
+            # Expected: The progress bar is shown.
+            ({'disable_progress_bar_animation': False}, True),
+            # C3: disable_progress_bar_animation is True.
+            # Expected: The progress bar is hidden.
+            ({'disable_progress_bar_animation': True}, False),
+            # C4: disable_progress_bar_animation is True and the program
+            # reports its progress.
+            # Expected: The progress bar is hidden.
+            ({'disable_progress_bar_animation': True, 'progress_regex': r'(\d+)%'}, False),
+        ]
+        for input_options, expected_shown in testcases:
+            with self.subTest(input_options):
+                parser = self.basicParser()
+                with instrumentGooey(parser, **input_options) as (app, gapp):
+                    gapp.clientRunner = MagicMock()
+                    gapp.onStart()
+                    gapp.footer.updateProgressBar(progress=50)
+                    actual_shown = gapp.footer.progress_bar.IsShown()
+                self.assertEqual(actual_shown, expected_shown)
+
     def basicParser(self):
         parser = ArgumentParser()
         parser.add_argument('--foo')
