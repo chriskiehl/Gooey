@@ -1,6 +1,5 @@
 import wx
 
-import wx.lib.inspection
 from gooey.gui.components.widgets.textfield import TextField
 from gooey.gui.components.widgets.textarea import Textarea
 from gooey.gui.components.widgets.password import PasswordField
