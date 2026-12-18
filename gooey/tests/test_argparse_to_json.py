@@ -1,7 +1,7 @@
 import argparse
 import sys
 import unittest
-from argparse import ArgumentParser
+from argparse import ArgumentParser, FileType
 
 from gooey import GooeyParser
 from gooey.python_bindings import argparse_to_json
@@ -259,3 +259,48 @@ class TestArgparse(unittest.TestCase):
             choices=["one", "two"],
             default="one",
         )
+
+    def test_filetype_chooses_good_widget(self):
+        # Issue #743: The file picker matches the mode of the FileType. Modes
+        # that read an existing file use the FileChooser. Modes that can create
+        # a file use the FileSaver, which warns before overwriting.
+        testcases = [
+            # C1: Default mode, which is read.
+            # Expected: FileChooser.
+            (FileType(), 'FileChooser'),
+            # C2: Read modes, as text and as binary.
+            # Expected: FileChooser.
+            (FileType('r'), 'FileChooser'),
+            (FileType('rt'), 'FileChooser'),
+            (FileType('rb'), 'FileChooser'),
+            # C3: Write modes, as text and as binary.
+            # Expected: FileSaver.
+            (FileType('w'), 'FileSaver'),
+            (FileType('wt'), 'FileSaver'),
+            (FileType('wb'), 'FileSaver'),
+            # C4: Append and exclusive creation modes.
+            # Expected: FileSaver.
+            (FileType('a'), 'FileSaver'),
+            (FileType('x'), 'FileSaver'),
+            # C5: Read and write mode that needs the file to exist.
+            # Expected: FileChooser.
+            (FileType('r+'), 'FileChooser'),
+            # C6: Read and write mode that creates the file.
+            # Expected: FileSaver.
+            (FileType('w+'), 'FileSaver'),
+        ]
+        for input_filetype, expected_widget in testcases:
+            with self.subTest(input_filetype):
+                parser = ArgumentParser()
+                parser.add_argument('foo', type=input_filetype)
+                widget = next(argparse_to_json.categorize([parser._actions[-1]], {}, {}))
+                actual_widget = widget['type']
+                self.assertEqual(actual_widget, expected_widget)
+
+    def test_filetype_keeps_widget_chosen_by_user(self):
+        # A widget set by the user is used whatever the mode of the FileType.
+        parser = ArgumentParser()
+        parser.add_argument('foo', type=FileType('r'))
+        widget = next(argparse_to_json.categorize([parser._actions[-1]], {'foo': 'FileSaver'}, {}))
+        actual_widget = widget['type']
+        self.assertEqual(actual_widget, 'FileSaver')
