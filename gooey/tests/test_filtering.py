@@ -89,4 +89,30 @@ class TestPrefixFilter(unittest.TestCase):
                 result = searcher.findMatches(case.input_string)
                 self.assertEqual(result, case.expected_results)
 
+    def test_update_choices_rebuilds_search_index(self):
+        # Choices replaced after creation, as poll_external_updates does,
+        # are the ones that searches match. Each case starts with the places
+        # above and replaces them with updated_choices.
+        words = {'choice_tokenizer': PrefixTokenizers.WORDS,
+                 'input_tokenizer': PrefixTokenizers.WORDS}
+        cases = [
+            # C1: Search for a new choice, expect the new choice.
+            ({}, ['Peru Lima', 'Chad Moundou'], 'peru', ['Peru Lima']),
+            # C2: Search for a replaced choice, expect no matches.
+            ({}, ['Peru Lima', 'Chad Moundou'], 'japan', []),
+            # C3: Search strategy set at creation, expect it to still apply.
+            (words, ['Peru Lima', 'Chad Moundou'], 'lim', ['Peru Lima']),
+            # C4: Blank entries in the new choices, expect them to be ignored.
+            ({}, ['', None, 'Peru Lima'], 'peru', ['Peru Lima']),
+            # C5: No new choices, expect no matches.
+            ({}, [], 'japan', []),
+        ]
+        for options, updated_choices, input_string, expected_matches in cases:
+            with self.subTest(options=options, updated_choices=updated_choices,
+                              input_string=input_string):
+                searcher = PrefixSearch(self.testdata, options)
+                searcher.updateChoices(updated_choices)
+                actual_matches = searcher.findMatches(input_string)
+                self.assertEqual(actual_matches, expected_matches)
+
 
