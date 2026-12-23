@@ -41,8 +41,15 @@ class ConfigPage(ScrolledPanel):
         return commands[0] if commands else ''
 
     def getPositionalArgs(self):
-        return [widget.getValue()['cmd'] for widget in self.reifiedWidgets
-                if widget.info['cli_type'] == 'positional']
+        widgets = [widget for widget in self.reifiedWidgets
+                   if widget.info['cli_type'] == 'positional']
+        # The widgets are in display order (group by group), which can differ
+        # from the order in which argparse expects the values.
+        # Build configs saved by older versions have no `positional_order`.
+        order = self.rawWidgets.get('positional_order', [])
+        widgets.sort(key=lambda widget: order.index(widget._id)
+                     if widget._id in order else len(order))
+        return [widget.getValue()['cmd'] for widget in widgets]
 
     def getOptionalArgs(self):
         return [widget.getValue()['cmd'] for widget in self.reifiedWidgets

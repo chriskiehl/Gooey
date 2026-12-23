@@ -121,6 +121,7 @@ def convert(parser, **kwargs):
                 'name': choose_name(name, sub_parser),
                 'help': get_subparser_help(sub_parser),
                 'description': '',
+                'positional_order': get_positional_order(sub_parser),
                 'contents': process(sub_parser,
                                     getattr(sub_parser, 'widgets', {}),
                                     getattr(sub_parser, 'options', {}),
@@ -167,6 +168,15 @@ def get_subparser_help(parser):
         return getattr(parser.parser, 'usage', '')
     else:
         return getattr(parser, 'usage', '')
+
+
+def get_positional_order(parser):
+    '''
+    The ids of the positional arguments in the order in which argparse
+    assigns values to them: the order in which they were added to the parser,
+    no matter which group they belong to.
+    '''
+    return [action.dest for action in parser._get_positional_actions()]
 
 
 def extract_groups(action_group, group_defaults):
