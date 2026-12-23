@@ -11,6 +11,7 @@ import wx
 
 from gooey import GooeyParser
 from gooey.gui import application
+from gooey.gui.util.quoting import quote
 from python_bindings import constants
 from tests.harness import instrumentGooey
 
@@ -415,6 +416,75 @@ class TestGooeyApplication(unittest.TestCase):
                     gapp.footer.updateProgressBar(progress=50)
                     actual_shown = gapp.footer.progress_bar.IsShown()
                 self.assertEqual(actual_shown, expected_shown)
+
+    def testPositionalArgsFollowParserOrder(self):
+        # Issue #761: argparse assigns positional values in the order in which
+        # the arguments were added to the parser. Gooey shows them group by
+        # group, so it has to put them back into that order on the command line.
+        def ungroupedLast(parser):
+            first = parser.add_argument_group('first')
+            second = parser.add_argument_group('second')
+            first.add_argument('abc', default='abc')
+            second.add_argument('def', default='def')
+            parser.add_argument('hij', default='hij')
+
+        def groupsCreatedInReverse(parser):
+            second = parser.add_argument_group('second')
+            first = parser.add_argument_group('first')
+            first.add_argument('abc', default='abc')
+            second.add_argument('def', default='def')
+            first.add_argument('hij', default='hij')
+
+        def optionalArgsInBetween(parser):
+            group = parser.add_argument_group('group')
+            group.add_argument('abc', default='abc')
+            parser.add_argument('--foo', default='foo')
+            parser.add_argument('def', default='def')
+            group.add_argument('--bar', default='bar')
+            group.add_argument('hij', default='hij')
+
+        for add_arguments in [ungroupedLast, groupsCreatedInReverse, optionalArgsInBetween]:
+            for parser in [ArgumentParser(), GooeyParser()]:
+                with self.subTest(add_arguments.__name__, parser=type(parser).__name__):
+                    add_arguments(parser)
+                    with instrumentGooey(parser) as (app, gapp):
+                        config = gapp.navbar.getActiveConfig()
+                        actual_args = config.getPositionalArgs()
+                    self.assertEqual(actual_args, [quote('abc'), quote('def'), quote('hij')])
+
+    def testPositionalArgsFollowSubparserOrder(self):
+        # Issue #761: each subparser has its own order, also when they share
+        # arguments through `parents`.
+        shared = ArgumentParser(add_help=False)
+        shared.add_argument('abc', default='abc')
+        other = ArgumentParser(add_help=False)
+        other.add_argument('xyz', default='xyz')
+        parser = GooeyParser()
+        subparsers = parser.add_subparsers()
+        first = subparsers.add_parser('first', parents=[shared])
+        group = first.add_argument_group('group')
+        group.add_argument('def', default='def')
+        first.add_argument('hij', default='hij')
+        subparsers.add_parser('second', parents=[other, shared])
+        with instrumentGooey(parser) as (app, gapp):
+            actual_args = [page.getPositionalArgs() for page in gapp.configs]
+        self.assertEqual(actual_args, [
+            [quote('abc'), quote('def'), quote('hij')],
+            [quote('xyz'), quote('abc')],
+        ])
+
+    def testPositionalArgsFromOlderBuildConfig(self):
+        # A config file saved by an older Gooey (`load_build_config`) has no
+        # `positional_order`. Its arguments stay in the order they are shown.
+        parser = ArgumentParser()
+        group = parser.add_argument_group('group')
+        group.add_argument('abc', default='abc')
+        parser.add_argument('def', default='def')
+        with instrumentGooey(parser) as (app, gapp):
+            config = gapp.navbar.getActiveConfig()
+            config.rawWidgets.pop('positional_order', None)
+            actual_args = config.getPositionalArgs()
+        self.assertEqual(actual_args, [quote('def'), quote('abc')])
 
     def basicParser(self):
         parser = ArgumentParser()
