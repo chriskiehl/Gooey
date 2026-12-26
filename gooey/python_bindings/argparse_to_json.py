@@ -446,13 +446,19 @@ def build_radio_group(mutex_group, widget_group, options):
 
 def action_to_json(action, widget, options):
     dropdown_types = {'Listbox', 'Dropdown', 'Counter'}
+    checkbox_types = {'CheckBox', 'BlockCheckbox'}
+    numeric_types = {'IntegerField', 'DecimalField', 'Slider'}
     if action.required:
         # Text fields get a default check that user input is present
-        # and not just spaces, dropdown types get a simplified
-        # is-it-present style check
-        validator = ('user_input and not user_input.isspace()'
-                     if widget not in dropdown_types
-                     else 'user_input')
+        # and not just spaces, dropdown and checkbox types get a
+        # simplified is-it-present style check. Numeric types always
+        # hold a number, and 0 is as valid as any other
+        if widget in numeric_types:
+            validator = 'user_input is not None'
+        elif widget in dropdown_types | checkbox_types:
+            validator = 'user_input'
+        else:
+            validator = 'user_input and not user_input.isspace()'
         error_msg = 'This field is required'
     else:
         # not required; do nothing;

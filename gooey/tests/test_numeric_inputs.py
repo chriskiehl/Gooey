@@ -104,6 +104,25 @@ class TestNumbericInputs(unittest.TestCase):
             self.assertEqual(result['rawValue'], 12.23534)
             self.assertIsNotNone(result['cmd'])
 
+    def testRequiredFieldsAcceptNumbers(self):
+        """
+        Issue #893 - required fields showed 'This field is required'
+        no matter which number was entered
+        """
+        for widget in ['IntegerField', 'DecimalField', 'Slider']:
+            for value in [0, 1, 42]:
+                with self.subTest(widget=widget, value=value):
+                    parser = GooeyParser(description='description')
+                    parser.add_argument('input', widget=widget)
+                    with instrumentGooey(parser) as (app, gooeyApp):
+                        field = gooeyApp.configs[0].reifiedWidgets[0]
+                        field.setValue(value)
+                        result = field.getValue()
+                        self.assertEqual(result['rawValue'], value)
+                        self.assertTrue(result['test'])
+                        self.assertIsNone(result['error'])
+                        self.assertTrue(gooeyApp.configs[0].isValid())
+
 
 
 

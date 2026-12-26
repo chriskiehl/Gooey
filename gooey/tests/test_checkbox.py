@@ -52,6 +52,16 @@ class TestCheckbox(unittest.TestCase):
                     widget = gooeyApp.configs[0].reifiedWidgets[0]
                     self.assertEqual(widget.getValue()['rawValue'], case['expect'])
 
+    def testRequiredCheckboxMustBeChecked(self):
+        for widget in ['CheckBox', 'BlockCheckbox']:
+            for checked in [True, False]:
+                with self.subTest(widget=widget, checked=checked):
+                    parser = self.makeParser(required=True, widget=widget)
+                    with instrumentGooey(parser) as (app, gooeyApp):
+                        field = gooeyApp.configs[0].reifiedWidgets[0]
+                        field.setValue(checked)
+                        self.assertEqual(field.getValue()['test'], checked)
+
 
 
 if __name__ == '__main__':
