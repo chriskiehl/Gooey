@@ -77,7 +77,9 @@ class ProcessController(object):
                 break
             _progress = self._extract_progress(line)
 
-            pub.send_message(events.PROGRESS_UPDATE, progress=_progress)
+            # A log line without progress shouldn't clear the time estimate.
+            if _progress is not None:
+                pub.send_message(events.PROGRESS_UPDATE, progress=_progress)
             if _progress is None or self.hide_progress_msg is False:
                 pub.send_message(events.CONSOLE_UPDATE,
                                  msg=line.decode(self.encoding))
