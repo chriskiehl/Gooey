@@ -452,7 +452,8 @@ def action_to_json(action, widget, options):
         # Text fields get a default check that user input is present
         # and not just spaces, dropdown and checkbox types get a
         # simplified is-it-present style check. Numeric types always
-        # hold a number, and 0 is as valid as any other
+        # hold a number, and 0 is as valid as any other, so their
+        # check is effectively a formality and never fails
         if widget in numeric_types:
             validator = 'user_input is not None'
         elif widget in dropdown_types | checkbox_types:
