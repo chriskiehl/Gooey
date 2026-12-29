@@ -580,6 +580,10 @@ def join_path_list(value):
     """
     The multi choosers hold all of their paths in one string separated
     by `os.pathsep`, so lists of paths have to be joined the same way.
+
+    A path which itself contains the separator is split later on. On Linux
+    and macOS that is ":", so 'data:v2/a.txt' reaches the program as two
+    paths. This also applies to paths picked in the dialog.
     """
     if isinstance(value, (list, tuple)):
         return os.pathsep.join(str(path) for path in value)
