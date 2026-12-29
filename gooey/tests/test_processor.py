@@ -3,12 +3,28 @@ import re
 import subprocess
 import sys
 import unittest
-from unittest.mock import patch
+from io import BytesIO
+from unittest.mock import Mock, call, patch
 
+from gooey.gui import events
 from gooey.gui.processor import ProcessController
 
 
 class TestProcessor(unittest.TestCase):
+
+    def test_log_lines_do_not_reset_progress(self):
+        processor = ProcessController(r"^progress: (\d+)%$", None, True, 'utf-8')
+        process = Mock(stdout=BytesIO(b'progress: 50%\nworking\nprogress: 0%\n'))
+
+        with patch('gooey.gui.processor.pub.send_message') as send:
+            processor._forward_stdout(process)
+
+        self.assertEqual(send.call_args_list, [
+            call(events.PROGRESS_UPDATE, progress=50),
+            call(events.CONSOLE_UPDATE, msg='working\n'),
+            call(events.PROGRESS_UPDATE, progress=0),
+            call(events.EXECUTION_COMPLETE),
+        ])
 
     def test_extract_progress(self):
         # should pull out a number based on the supplied

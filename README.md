@@ -722,6 +722,8 @@ Gooey also supports tracking elapsed / remaining time when progress is used! Thi
 ```
 
 
+Output lines that don't match `progress_regex` appear in the console and leave the last remaining-time estimate in place. A progress update of 0% clears the estimate.
+
 ![Elapsed/Remaining Time](https://github.com/chriskiehl/GooeyImages/raw/images/readme-images/gooey-estimated-finish.gif)
 
 --------------------------------------
