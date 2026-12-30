@@ -10,6 +10,7 @@ class Timing(object):
     def __init__(self, parent):
         self.startTime = 0
         self.estimatedRemaining = None
+        self.estimatedAt = 0
         self.wxTimer = wx.Timer(parent)
         self.parent = parent
         parent.Bind(wx.EVT_TIMER, self.publishTime, self.wxTimer)
@@ -23,18 +24,24 @@ class Timing(object):
             return
         if(prog > 0):
             self.estimatedRemaining = estimate_time_remaining(prog,self.startTime)
+            self.estimatedAt = get_current_time()
 
     def publishTime(self, *args, **kwargs):
+        current = get_current_time()
+        remaining = self.estimatedRemaining
+        if remaining is not None:
+            remaining = max(0, remaining - max(0, current - self.estimatedAt))
         pub.send_message(
             events.TIME_UPDATE,
             start=self.startTime,
-            current=get_current_time(),
-            elapsed_time=format_interval(get_elapsed_time(self.startTime)),
-            estimatedRemaining=format_interval(self.estimatedRemaining))
+            current=current,
+            elapsed_time=format_interval(current - self.startTime),
+            estimatedRemaining=format_interval(remaining))
 
     def start(self):
         self.startTime = get_current_time()
         self.estimatedRemaining = None
+        self.estimatedAt = 0
         self.wxTimer.Start(milliseconds=1000)
 
     def stop(self):
