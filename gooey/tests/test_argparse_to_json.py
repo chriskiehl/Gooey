@@ -304,3 +304,24 @@ class TestArgparse(unittest.TestCase):
         widget = next(argparse_to_json.categorize([parser._actions[-1]], {'foo': 'FileSaver'}, {}))
         actual_widget = widget['type']
         self.assertEqual(actual_widget, 'FileSaver')
+
+    def test_display_name(self):
+        """
+        Issue #199 - a tuple `metavar` names each value of the argument
+        """
+        cases = [
+            ({'nargs': 2, 'metavar': ('first', 'second')}, 'first second'),
+            ({'nargs': '+', 'metavar': ('first', 'rest')}, 'first rest'),
+            ({'nargs': '*', 'metavar': ('item',)}, 'item'),
+            ({'metavar': ('item',)}, 'item'),
+            ({'nargs': 2, 'metavar': 'item'}, 'item'),
+            ({'nargs': 2}, 'foo'),
+            ({'nargs': '...', 'metavar': ()}, 'foo'),
+        ]
+        for name in ['foo', '--foo']:
+            for options, expected in cases:
+                with self.subTest(name=name, **options):
+                    parser = ArgumentParser()
+                    parser.add_argument(name, **options)
+                    result = argparse_to_json.action_to_json(parser._actions[-1], 'TextField', {})
+                    self.assertEqual(result['data']['display_name'], expected)

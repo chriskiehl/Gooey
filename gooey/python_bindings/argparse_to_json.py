@@ -492,7 +492,7 @@ def action_to_json(action, widget, options):
         'cli_type': choose_cli_type(action),
         'required': action.required,
         'data': {
-            'display_name': action.metavar or action.dest,
+            'display_name': choose_display_name(action),
             'help': action.help,
             'required': action.required,
             'nargs': action.nargs or '',
@@ -528,6 +528,14 @@ def validate_gooey_options(action, widget, options):
     if errors:
         from pprint import pformat
         raise ValueError(str(action.dest) + str(pformat(errors)))
+
+
+def choose_display_name(action):
+    # With `nargs`, argparse also accepts a tuple of names, one per value.
+    # Join them the way its own help output lists them
+    if isinstance(action.metavar, tuple):
+        return ' '.join(action.metavar) or action.dest
+    return action.metavar or action.dest
 
 
 def choose_cli_type(action):
