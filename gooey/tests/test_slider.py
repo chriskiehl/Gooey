@@ -59,6 +59,60 @@ class TestGooeySlider(unittest.TestCase):
             self.assertEqual(result['rawValue'], 0)
             self.assertIsNotNone(result['cmd'])
 
+    def testSliderIncrementConfiguresLineAndPageSize(self):
+        cases = [
+            ({'min': 0, 'max': 100, 'increment': 5}, 5, 10),
+            ({'min': 0, 'max': 100, 'increment': 7}, 7, 7),
+            ({'min': 0, 'max': 100, 'increment': 25}, 25, 25),
+        ]
+        for opts, expected_line, expected_page in cases:
+            with self.subTest(opts):
+                parser = self.makeParser(gooey_options=opts)
+                with instrumentGooey(parser) as (app, gooeyApp):
+                    slider = gooeyApp.configs[0].reifiedWidgets[0]
+                    self.assertEqual(slider.widget.GetLineSize(), expected_line)
+                    self.assertEqual(slider.widget.GetPageSize(), expected_page)
+
+    def testSliderIncrementSnapsSliderEvents(self):
+        cases = [
+            ({'min': 0, 'max': 100, 'increment': 10}, 23, 20),
+            ({'min': 0, 'max': 100, 'increment': 10}, 27, 30),
+            ({'min': 5, 'max': 25, 'increment': 5}, 12, 10),
+            ({'min': 5, 'max': 25, 'increment': 5}, 13, 15),
+            ({'min': -10, 'max': 10, 'increment': 5}, -7, -5),
+            ({'min': 0, 'max': 11, 'increment': 4}, 11, 8),
+        ]
+        for opts, dragged_to, expected in cases:
+            with self.subTest((opts, dragged_to)):
+                parser = self.makeParser(gooey_options=opts)
+                with instrumentGooey(parser) as (app, gooeyApp):
+                    slider = gooeyApp.configs[0].reifiedWidgets[0]
+                    slider.widget.SetValue(dragged_to)
+                    event = wx.CommandEvent(wx.wxEVT_SLIDER, slider.widget.GetId())
+                    event.SetEventObject(slider.widget)
+                    slider.widget.ProcessEvent(event)
+                    self.assertEqual(slider.getValue()['rawValue'], expected)
+                    self.assertEqual(slider.getValue()['cmd'], f"--slider '{expected}'")
+
+    def testSliderIncrementSnapsDefaultAndSetValue(self):
+        parser = self.makeParser(
+            default=23,
+            gooey_options={'min': 0, 'max': 100, 'increment': 10},
+        )
+        with instrumentGooey(parser) as (app, gooeyApp):
+            slider = gooeyApp.configs[0].reifiedWidgets[0]
+            self.assertEqual(slider.getValue()['rawValue'], 20)
+            slider.setValue(37)
+            self.assertEqual(slider.getValue()['rawValue'], 40)
+
+    def testSliderInvalidIncrementRaises(self):
+        for bad in [0, -5, True, 1.5]:
+            with self.subTest(bad=bad):
+                parser = self.makeParser(gooey_options={'increment': bad})
+                with self.assertRaises(ValueError):
+                    with instrumentGooey(parser):
+                        pass
+
 
 if __name__ == '__main__':
     unittest.main()
