@@ -314,6 +314,7 @@ class TestArgparse(unittest.TestCase):
             ({'nargs': '+', 'metavar': ('first', 'rest')}, 'first rest'),
             ({'nargs': '*', 'metavar': ('item',)}, 'item'),
             ({'metavar': ('item',)}, 'item'),
+            ({'nargs': 2, 'metavar': (1, 2)}, '1 2'),
             ({'nargs': 2, 'metavar': 'item'}, 'item'),
             ({'nargs': 2}, 'foo'),
             ({'nargs': '...', 'metavar': ()}, 'foo'),

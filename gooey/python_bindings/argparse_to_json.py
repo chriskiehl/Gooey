@@ -534,7 +534,7 @@ def choose_display_name(action):
     # With `nargs`, argparse also accepts a tuple of names, one per value.
     # Join them the way its own help output lists them
     if isinstance(action.metavar, tuple):
-        return ' '.join(action.metavar) or action.dest
+        return ' '.join(map(str, action.metavar)) or action.dest
     return action.metavar or action.dest
 
 
