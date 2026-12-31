@@ -16,7 +16,7 @@
 
 **Fixed:**
 
-* Honor the ``increment`` option in ``Slider`` widgets by configuring step/page sizes and snapping values to ``min + k * increment``.
+* Honor the ``increment`` option in ``Slider`` widgets by configuring step/page sizes, supporting keyboard stepping, and snapping values to ``min + k * increment`` while keeping ``max`` reachable as a valid stop.
 
 **Security:**
 

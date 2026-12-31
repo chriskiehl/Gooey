@@ -77,10 +77,20 @@ class TestGooeySlider(unittest.TestCase):
         cases = [
             ({'min': 0, 'max': 100, 'increment': 10}, 23, 20),
             ({'min': 0, 'max': 100, 'increment': 10}, 27, 30),
+            # Midpoints snap consistently half-up instead of banker's rounding
+            ({'min': 0, 'max': 100, 'increment': 10}, 5, 10),
+            ({'min': 0, 'max': 100, 'increment': 10}, 15, 20),
+            ({'min': 0, 'max': 100, 'increment': 10}, 25, 30),
             ({'min': 5, 'max': 25, 'increment': 5}, 12, 10),
             ({'min': 5, 'max': 25, 'increment': 5}, 13, 15),
             ({'min': -10, 'max': 10, 'increment': 5}, -7, -5),
-            ({'min': 0, 'max': 11, 'increment': 4}, 11, 8),
+            # Non-grid maximum remains a reachable stop
+            ({'min': 0, 'max': 11, 'increment': 4}, 9, 8),
+            ({'min': 0, 'max': 11, 'increment': 4}, 10, 11),
+            ({'min': 0, 'max': 11, 'increment': 4}, 11, 11),
+            ({'min': 0, 'max': 13, 'increment': 10}, 11, 10),
+            ({'min': 0, 'max': 13, 'increment': 10}, 12, 13),
+            ({'min': 0, 'max': 13, 'increment': 10}, 13, 13),
         ]
         for opts, dragged_to, expected in cases:
             with self.subTest((opts, dragged_to)):
@@ -94,6 +104,44 @@ class TestGooeySlider(unittest.TestCase):
                     self.assertEqual(slider.getValue()['rawValue'], expected)
                     self.assertEqual(slider.getValue()['cmd'], f"--slider '{expected}'")
 
+    def testSliderIncrementKeyboardNavigation(self):
+        def press_key(widget, key_code):
+            event = wx.KeyEvent(wx.wxEVT_KEY_DOWN)
+            event.SetKeyCode(key_code)
+            event.SetEventObject(widget)
+            widget.ProcessEvent(event)
+
+        # Non-grid maximum: 0 -> 4 -> 8 -> 11 and back down 11 -> 8 -> 4 -> 0
+        parser = self.makeParser(
+            default=0,
+            gooey_options={'min': 0, 'max': 11, 'increment': 4},
+        )
+        with instrumentGooey(parser) as (app, gooeyApp):
+            slider = gooeyApp.configs[0].reifiedWidgets[0]
+            for expected in (4, 8, 11, 11):
+                press_key(slider.widget, wx.WXK_RIGHT)
+                self.assertEqual(slider.getValue()['rawValue'], expected)
+            for expected in (8, 4, 0, 0):
+                press_key(slider.widget, wx.WXK_LEFT)
+                self.assertEqual(slider.getValue()['rawValue'], expected)
+            press_key(slider.widget, wx.WXK_END)
+            self.assertEqual(slider.getValue()['rawValue'], 11)
+            press_key(slider.widget, wx.WXK_HOME)
+            self.assertEqual(slider.getValue()['rawValue'], 0)
+
+        # Page Up / Page Down step by multiples of increment
+        parser = self.makeParser(
+            default=0,
+            gooey_options={'min': 0, 'max': 100, 'increment': 5},
+        )
+        with instrumentGooey(parser) as (app, gooeyApp):
+            slider = gooeyApp.configs[0].reifiedWidgets[0]
+            page_size = slider.widget.GetPageSize()
+            press_key(slider.widget, wx.WXK_PAGEUP)
+            self.assertEqual(slider.getValue()['rawValue'], page_size)
+            press_key(slider.widget, wx.WXK_PAGEDOWN)
+            self.assertEqual(slider.getValue()['rawValue'], 0)
+
     def testSliderIncrementSnapsDefaultAndSetValue(self):
         parser = self.makeParser(
             default=23,
@@ -105,13 +153,25 @@ class TestGooeySlider(unittest.TestCase):
             slider.setValue(37)
             self.assertEqual(slider.getValue()['rawValue'], 40)
 
+        # Default equal to a non-grid maximum is preserved
+        parser = self.makeParser(
+            default=11,
+            gooey_options={'min': 0, 'max': 11, 'increment': 4},
+        )
+        with instrumentGooey(parser) as (app, gooeyApp):
+            slider = gooeyApp.configs[0].reifiedWidgets[0]
+            self.assertEqual(slider.getValue()['rawValue'], 11)
+
     def testSliderInvalidIncrementRaises(self):
         for bad in [0, -5, True, 1.5]:
             with self.subTest(bad=bad):
                 parser = self.makeParser(gooey_options={'increment': bad})
-                with self.assertRaises(ValueError):
+                with self.assertRaises(ValueError) as ctx:
                     with instrumentGooey(parser):
                         pass
+                msg = str(ctx.exception)
+                self.assertIn(repr(bad), msg)
+                self.assertIn("gooey_options", msg)
 
 
 if __name__ == '__main__':
