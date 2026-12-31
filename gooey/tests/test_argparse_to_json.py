@@ -1,7 +1,9 @@
 import argparse
+import os
 import sys
 import unittest
 from argparse import ArgumentParser, FileType
+from pathlib import Path
 
 from gooey import GooeyParser
 from gooey.python_bindings import argparse_to_json
@@ -212,6 +214,34 @@ class TestArgparse(unittest.TestCase):
                 action = parser._actions[-1]
                 result = argparse_to_json.handle_initial_values(action, case['w'], action.default)
                 self.assertEqual(result, case['gooey_default'])
+
+    def test_multi_chooser_list_defaults_joined_with_pathsep(self):
+        """
+        Issue: #758
+
+        The multi choosers show their paths as one string separated by
+        `os.pathsep`. List defaults must have the same form.
+        """
+        joined = os.pathsep.join(['a b', 'c'])
+        testcases = [
+            {'default': ['a b', 'c'], 'gooey_default': joined},
+            {'default': ('a b', 'c'), 'gooey_default': joined},
+            {'default': [Path('a b'), Path('c')], 'gooey_default': joined},
+            {'default': [], 'gooey_default': ''},
+            {'default': 'a b', 'gooey_default': 'a b'},
+            {'default': None, 'gooey_default': None},
+        ]
+        for widget in ['MultiFileChooser', 'MultiDirChooser']:
+            for case in testcases:
+                with self.subTest(case, widget=widget):
+                    parser = GooeyParser()
+                    parser.add_argument('--foo', nargs='+', widget=widget, default=case['default'])
+                    parser.add_argument('--bar', nargs='+', widget=widget,
+                                        gooey_options={'initial_value': case['default']})
+                    foo, bar = argparse_to_json.categorize(
+                        parser._actions[-2:], parser.widgets, parser.options)
+                    self.assertEqual(foo['data']['default'], case['gooey_default'])
+                    self.assertEqual(bar['options']['initial_value'], case['gooey_default'])
 
     def test_nargs(self):
         """
