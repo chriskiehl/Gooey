@@ -26,6 +26,21 @@ class TestProcessor(unittest.TestCase):
             call(events.EXECUTION_COMPLETE),
         ])
 
+    def test_undecodable_output_is_replaced_and_reading_continues(self):
+        # 0x82 is "é" in cp850, and isn't valid UTF-8
+        processor = ProcessController(r"(\d+)%$", None, False, 'utf-8')
+        process = Mock(stdout=BytesIO(
+            b'caf\x82\ncaf\x82 50%\ncaf\xc3\xa9\ndone \xc3'))
+
+        with patch('gooey.gui.processor.pub.send_message') as send:
+            processor._forward_stdout(process)
+
+        shown = [c.kwargs['msg'] for c in send.call_args_list
+                 if c.args == (events.CONSOLE_UPDATE,)]
+        self.assertEqual(shown, ['caf\ufffd\n', 'caf\ufffd 50%\n', 'caf\u00e9\n', 'done \ufffd'])
+        self.assertIn(call(events.PROGRESS_UPDATE, progress=50), send.call_args_list)
+        self.assertEqual(send.call_args_list[-1], call(events.EXECUTION_COMPLETE))
+
     def test_extract_progress(self):
         # should pull out a number based on the supplied
         # regex and expression

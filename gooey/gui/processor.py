@@ -82,8 +82,17 @@ class ProcessController(object):
                 pub.send_message(events.PROGRESS_UPDATE, progress=_progress)
             if _progress is None or self.hide_progress_msg is False:
                 pub.send_message(events.CONSOLE_UPDATE,
-                                 msg=line.decode(self.encoding))
+                                 msg=self._decode(line))
         pub.send_message(events.EXECUTION_COMPLETE)
+
+    def _decode(self, output):
+        '''
+        Decodes the program's output. Not all of it has to be in the expected
+        encoding (e.g. from a child process writing in the console code page),
+        and an error here would end the thread which reads the output, so bytes
+        which can't be decoded are replaced
+        '''
+        return output.decode(self.encoding, 'replace')
 
     def _extract_progress(self, text):
         '''
@@ -91,7 +100,7 @@ class ProcessController(object):
         user-supplied regex and calculation instructions
         '''
         # monad-ish dispatch to avoid the if/else soup
-        find = partial(re.search, string=text.strip().decode(self.encoding))
+        find = partial(re.search, string=self._decode(text.strip()))
         regex = unit(self.progress_regex)
         match = bind(regex, find)
         result = bind(match, self._calculate_progress)
