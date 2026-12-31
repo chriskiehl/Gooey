@@ -31,6 +31,10 @@ class GooeyArgumentGroup(_ArgumentGroup):
     def _get_formatter(self):
         return self.parser._get_formatter()
 
+    def _get_validation_formatter(self):
+        # Python 3.15 uses a separate formatter for argument validation.
+        return self.parser._get_validation_formatter()
+
     def add_argument(self, *args, **kwargs):
         widget = kwargs.pop('widget', None)
         metavar = _extract_metavar(kwargs)
@@ -66,6 +70,10 @@ class GooeyMutuallyExclusiveGroup(_MutuallyExclusiveGroup):
 
     def _get_formatter(self):
         return self.parser._get_formatter()
+
+    def _get_validation_formatter(self):
+        # Python 3.15 uses a separate formatter for argument validation.
+        return self.parser._get_validation_formatter()
 
     def add_argument(self, *args, **kwargs):
         widget = kwargs.pop('widget', None)
