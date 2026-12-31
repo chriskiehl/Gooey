@@ -3,6 +3,17 @@ from argparse import _MutuallyExclusiveGroup, _ArgumentGroup
 from textwrap import dedent
 
 
+def _extract_metavar(kwargs):
+    # Gooey also uses metavar as a GUI label for actions that don't accept
+    # it in argparse (e.g. store_true). Let argparse validate tuple metavars
+    # for its value-taking actions before registering them.
+    metavar = kwargs.get('metavar')
+    if not (isinstance(metavar, tuple) and
+            kwargs.get('action') in (None, 'store', 'append', 'extend')):
+        kwargs.pop('metavar', None)
+    return metavar
+
+
 class GooeySubParser(_SubParsersAction):
     def __init__(self, *args, **kwargs):
         super(GooeySubParser, self).__init__(*args, **kwargs)
@@ -17,9 +28,12 @@ class GooeyArgumentGroup(_ArgumentGroup):
         self.options = options
         super(GooeyArgumentGroup, self).__init__(self.parser, *args, **kwargs)
 
+    def _get_formatter(self):
+        return self.parser._get_formatter()
+
     def add_argument(self, *args, **kwargs):
         widget = kwargs.pop('widget', None)
-        metavar = kwargs.pop('metavar', None)
+        metavar = _extract_metavar(kwargs)
         options = kwargs.pop('gooey_options', None)
         action = super(GooeyArgumentGroup, self).add_argument(*args, **kwargs)
         self.parser._actions[-1].metavar = metavar
@@ -50,9 +64,12 @@ class GooeyMutuallyExclusiveGroup(_MutuallyExclusiveGroup):
         self.options = options
         super(GooeyMutuallyExclusiveGroup, self).__init__(container, *args, **kwargs)
 
+    def _get_formatter(self):
+        return self.parser._get_formatter()
+
     def add_argument(self, *args, **kwargs):
         widget = kwargs.pop('widget', None)
-        metavar = kwargs.pop('metavar', None)
+        metavar = _extract_metavar(kwargs)
         options = kwargs.pop('gooey_options', None)
         super(GooeyMutuallyExclusiveGroup, self).add_argument(*args, **kwargs)
         self.parser._actions[-1].metavar = metavar
@@ -93,7 +110,7 @@ class GooeyParser(object):
 
     def add_argument(self, *args, **kwargs):
         widget = kwargs.pop('widget', None)
-        metavar = kwargs.pop('metavar', None)
+        metavar = _extract_metavar(kwargs)
         options = kwargs.pop('gooey_options', None)
 
         action = self.parser.add_argument(*args, **kwargs)
