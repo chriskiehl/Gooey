@@ -486,6 +486,22 @@ class TestGooeyApplication(unittest.TestCase):
             actual_args = config.getPositionalArgs()
         self.assertEqual(actual_args, [quote('def'), quote('abc')])
 
+    def testTupleMetavarNamesEachValue(self):
+        # Issue #199: the window failed to open for a tuple `metavar`.
+        for parser in [ArgumentParser(), GooeyParser()]:
+            with self.subTest(parser=type(parser).__name__):
+                parser.add_argument('integers', type=int, nargs=2, metavar=('first', 'second'))
+                group = parser.add_mutually_exclusive_group()
+                group.add_argument('--size', nargs=2, metavar=('width', 'height'))
+                with instrumentGooey(parser) as (app, gapp):
+                    config = gapp.navbar.getActiveConfig()
+                    integers, radio_group = config.reifiedWidgets
+                    size = radio_group.widgets[0]
+                    integers.setValue('1 2')
+                    self.assertEqual(integers.label.GetLabel(), 'first second')
+                    self.assertEqual(size.label.GetLabel(), 'width height')
+                    self.assertEqual(config.getPositionalArgs(), ['{} {}'.format(quote('1'), quote('2'))])
+
     def basicParser(self):
         parser = ArgumentParser()
         parser.add_argument('--foo')
