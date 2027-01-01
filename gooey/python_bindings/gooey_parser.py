@@ -1,6 +1,36 @@
 from argparse import ArgumentParser, _SubParsersAction
 from argparse import _MutuallyExclusiveGroup, _ArgumentGroup
+from argparse import _StoreAction, _AppendAction, _ExtendAction
 from textwrap import dedent
+
+
+def _extract_metavar(kwargs):
+    # Gooey also uses metavar as a GUI label for actions that don't accept
+    # it in argparse (e.g. store_true). Let argparse validate tuple metavars
+    # for its value-taking actions before registering them.
+    metavar = kwargs.get('metavar')
+    if not (isinstance(metavar, tuple) and
+            kwargs.get('action') in (None, 'store', 'append', 'extend')):
+        kwargs.pop('metavar', None)
+    return metavar
+
+
+def _validate_tuple_metavar(parser, action):
+    # Validate the real action before a group registers it. Giving groups a
+    # formatter would also enable argparse's help-string validation.
+    if (not isinstance(action.metavar, tuple) or
+            type(action) not in (_StoreAction, _AppendAction, _ExtendAction)):
+        return
+    formatter = (parser._get_validation_formatter()
+                 if hasattr(parser, '_get_validation_formatter')
+                 else parser._get_formatter())
+    try:
+        formatter._format_args(action, None)
+    except TypeError as exc:
+        raise ValueError(
+            'length of metavar tuple does not match nargs. '
+            'Use a tuple matching nargs or a single metavar string.'
+        ) from exc
 
 
 class GooeySubParser(_SubParsersAction):
@@ -17,9 +47,13 @@ class GooeyArgumentGroup(_ArgumentGroup):
         self.options = options
         super(GooeyArgumentGroup, self).__init__(self.parser, *args, **kwargs)
 
+    def _add_action(self, action):
+        _validate_tuple_metavar(self.parser, action)
+        return super(GooeyArgumentGroup, self)._add_action(action)
+
     def add_argument(self, *args, **kwargs):
         widget = kwargs.pop('widget', None)
-        metavar = kwargs.pop('metavar', None)
+        metavar = _extract_metavar(kwargs)
         options = kwargs.pop('gooey_options', None)
         action = super(GooeyArgumentGroup, self).add_argument(*args, **kwargs)
         self.parser._actions[-1].metavar = metavar
@@ -50,9 +84,13 @@ class GooeyMutuallyExclusiveGroup(_MutuallyExclusiveGroup):
         self.options = options
         super(GooeyMutuallyExclusiveGroup, self).__init__(container, *args, **kwargs)
 
+    def _add_action(self, action):
+        _validate_tuple_metavar(self.parser, action)
+        return super(GooeyMutuallyExclusiveGroup, self)._add_action(action)
+
     def add_argument(self, *args, **kwargs):
         widget = kwargs.pop('widget', None)
-        metavar = kwargs.pop('metavar', None)
+        metavar = _extract_metavar(kwargs)
         options = kwargs.pop('gooey_options', None)
         super(GooeyMutuallyExclusiveGroup, self).add_argument(*args, **kwargs)
         self.parser._actions[-1].metavar = metavar
@@ -93,10 +131,18 @@ class GooeyParser(object):
 
     def add_argument(self, *args, **kwargs):
         widget = kwargs.pop('widget', None)
-        metavar = kwargs.pop('metavar', None)
+        metavar = _extract_metavar(kwargs)
         options = kwargs.pop('gooey_options', None)
 
-        action = self.parser.add_argument(*args, **kwargs)
+        try:
+            action = self.parser.add_argument(*args, **kwargs)
+        except ValueError as exc:
+            if str(exc) == 'length of metavar tuple does not match nargs':
+                raise ValueError(
+                    'length of metavar tuple does not match nargs. '
+                    'Use a tuple matching nargs or a single metavar string.'
+                ) from exc
+            raise
         self.parser._actions[-1].metavar = metavar
 
         action_dest = self.parser._actions[-1].dest
