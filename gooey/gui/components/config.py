@@ -40,9 +40,15 @@ class ConfigPage(ScrolledPanel):
         commands = widget._meta['commands']
         return commands[0] if commands else ''
 
+    def isPositional(self, widget):
+        # Positionals with `nargs='*'` or `nargs='?'` are shown as optional
+        # arguments, but argparse still reads their values by position.
+        return (widget.info['cli_type'] == 'positional'
+                or widget._id in self.rawWidgets.get('positional_order', []))
+
     def getPositionalArgs(self):
         widgets = [widget for widget in self.reifiedWidgets
-                   if widget.info['cli_type'] == 'positional']
+                   if self.isPositional(widget)]
         # The widgets are in display order (group by group), which can differ
         # from the order in which argparse expects the values.
         # Build configs saved by older versions have no `positional_order`.
@@ -53,7 +59,7 @@ class ConfigPage(ScrolledPanel):
 
     def getOptionalArgs(self):
         return [widget.getValue()['cmd'] for widget in self.reifiedWidgets
-                if widget.info['cli_type'] != 'positional']
+                if not self.isPositional(widget)]
 
 
     def isValid(self):

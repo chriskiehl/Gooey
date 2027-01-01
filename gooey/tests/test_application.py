@@ -1,4 +1,5 @@
 import os
+import shlex
 import sys
 import unittest
 from argparse import ArgumentParser
@@ -501,6 +502,51 @@ class TestGooeyApplication(unittest.TestCase):
                     self.assertEqual(integers.label.GetLabel(), 'first second')
                     self.assertEqual(size.label.GetLabel(), 'width height')
                     self.assertEqual(config.getPositionalArgs(), ['{} {}'.format(quote('1'), quote('2'))])
+
+    def testOptionalPositionalArgsKeepTheirPlace(self):
+        # Issue #1021: positionals with `nargs='*'` or `nargs='?'` are shown
+        # as optional arguments, but argparse still reads them by position.
+        cases = [
+            ('middle', ['first', ('extra', '*'), 'last'], {'extra': 'm1 m2'},
+             {'first': 'A', 'extra': ['m1', 'm2'], 'last': 'Z'}),
+            ('middle', ['first', ('extra', '?'), 'last'], {'extra': 'M'},
+             {'first': 'A', 'extra': 'M', 'last': 'Z'}),
+            ('end', ['first', ('extra', '*')], {'extra': 'm1 m2'},
+             {'first': 'A', 'extra': ['m1', 'm2']}),
+            ('end', ['first', ('extra', '?')], {'extra': 'M'},
+             {'first': 'A', 'extra': 'M'}),
+            ('only', [('extra', '*')], {'extra': 'm1 m2'},
+             {'extra': ['m1', 'm2']}),
+            ('empty', ['first', ('extra', '*'), 'last'], {},
+             {'first': 'A', 'extra': [], 'last': 'Z'}),
+            ('empty', ['first', ('extra', '?'), 'last'], {},
+             {'first': 'A', 'extra': None, 'last': 'Z'}),
+        ]
+        for name, positionals, values, expected in cases:
+            with self.subTest(name, positionals=positionals):
+                parser = GooeyParser()
+                parser.add_argument('--foo')
+                for arg in positionals:
+                    dest, nargs = arg if isinstance(arg, tuple) else (arg, None)
+                    parser.add_argument(dest, nargs=nargs)
+                values = {'first': 'A', 'last': 'Z', '--foo': 'bar', **values}
+                # Gooey replaces `parse_args` while the parser is instrumented
+                with instrumentGooey(parser) as (app, gapp):
+                    for widget in gapp.navbar.getActiveConfig().reifiedWidgets:
+                        if widget._id in values:
+                            widget.setValue(values[widget._id])
+                    command = gapp.buildCliString()
+                args = shlex.split(command.split('--ignore-gooey', 1)[1])
+                actual = vars(ArgumentParser.parse_args(parser, args))
+                self.assertEqual(actual, {'foo': 'bar', **expected})
+
+    def testEmptyOptionalPositionalAddsNothing(self):
+        # Issue #1021: without values there is nothing to separate with `--`.
+        parser = ArgumentParser()
+        parser.add_argument('extra', nargs='*')
+        with instrumentGooey(parser) as (app, gapp):
+            command = gapp.buildCliString()
+        self.assertTrue(command.rstrip().endswith('--ignore-gooey'), command)
 
     def basicParser(self):
         parser = ArgumentParser()

@@ -1,12 +1,10 @@
 from itertools import chain
 
-from copy import deepcopy
-
 from gooey.util.functional import compact
 
 
 def buildCliString(target, cmd, positional, optional, suppress_gooey_flag=False):
-    positionals = deepcopy(positional)
+    positionals = compact(positional)
     if positionals:
         positionals.insert(0, "--")
 
