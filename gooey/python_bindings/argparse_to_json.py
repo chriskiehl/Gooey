@@ -121,6 +121,7 @@ def convert(parser, **kwargs):
                 'name': choose_name(name, sub_parser),
                 'help': get_subparser_help(sub_parser),
                 'description': '',
+                'positional_order': get_positional_order(sub_parser),
                 'contents': process(sub_parser,
                                     getattr(sub_parser, 'widgets', {}),
                                     getattr(sub_parser, 'options', {}),
@@ -167,6 +168,15 @@ def get_subparser_help(parser):
         return getattr(parser.parser, 'usage', '')
     else:
         return getattr(parser, 'usage', '')
+
+
+def get_positional_order(parser):
+    '''
+    The ids of the positional arguments in the order in which argparse
+    assigns values to them: the order in which they were added to the parser,
+    no matter which group they belong to.
+    '''
+    return [action.dest for action in parser._get_positional_actions()]
 
 
 def extract_groups(action_group, group_defaults):
@@ -436,13 +446,20 @@ def build_radio_group(mutex_group, widget_group, options):
 
 def action_to_json(action, widget, options):
     dropdown_types = {'Listbox', 'Dropdown', 'Counter'}
+    checkbox_types = {'CheckBox', 'BlockCheckbox'}
+    numeric_types = {'IntegerField', 'DecimalField', 'Slider'}
     if action.required:
         # Text fields get a default check that user input is present
-        # and not just spaces, dropdown types get a simplified
-        # is-it-present style check
-        validator = ('user_input and not user_input.isspace()'
-                     if widget not in dropdown_types
-                     else 'user_input')
+        # and not just spaces, dropdown and checkbox types get a
+        # simplified is-it-present style check. Numeric types always
+        # hold a number, and 0 is as valid as any other, so their
+        # check is effectively a formality and never fails
+        if widget in numeric_types:
+            validator = 'user_input is not None'
+        elif widget in dropdown_types | checkbox_types:
+            validator = 'user_input'
+        else:
+            validator = 'user_input and not user_input.isspace()'
         error_msg = 'This field is required'
     else:
         # not required; do nothing;
@@ -475,7 +492,7 @@ def action_to_json(action, widget, options):
         'cli_type': choose_cli_type(action),
         'required': action.required,
         'data': {
-            'display_name': action.metavar or action.dest,
+            'display_name': choose_display_name(action),
             'help': action.help,
             'required': action.required,
             'nargs': action.nargs or '',
@@ -513,6 +530,14 @@ def validate_gooey_options(action, widget, options):
         raise ValueError(str(action.dest) + str(pformat(errors)))
 
 
+def choose_display_name(action):
+    # With `nargs`, argparse also accepts a tuple of names, one per value.
+    # Join them the way its own help output lists them
+    if isinstance(action.metavar, tuple):
+        return ' '.join(map(str, action.metavar)) or action.dest
+    return action.metavar or action.dest
+
+
 def choose_cli_type(action):
     return 'positional' \
             if action.required and not action.option_strings \
@@ -540,6 +565,7 @@ def coerce_default(default, widget):
 def handle_initial_values(action, widget, value):
     handlers = [
         [textinput_with_nargs_and_list_default, coerse_nargs_list],
+        [is_multi_chooser, join_path_list],
         [is_widget('Listbox'), clean_list_defaults],
         [is_widget('Dropdown'), coerce_str],
         [is_widget('Counter'), safe_string]
@@ -563,6 +589,25 @@ def coerse_nargs_list(default):
     the UI as the literal string `['a b']` brackets and all.
     """
     return ' '.join('"{}"'.format(x) for x in default)
+
+
+def join_path_list(value):
+    """
+    The multi choosers hold all of their paths in one string separated
+    by `os.pathsep`, so lists of paths have to be joined the same way.
+
+    A path which itself contains the separator is split later on. On Linux
+    and macOS that is ":", so 'data:v2/a.txt' reaches the program as two
+    paths. This also applies to paths picked in the dialog.
+    """
+    if isinstance(value, (list, tuple)):
+        return os.pathsep.join(str(path) for path in value)
+    return clean_default(value)
+
+
+def is_multi_chooser(action, widget):
+    return widget in {'MultiFileChooser', 'MultiDirChooser'}
+
 
 def is_widget(name):
     def equals(action, widget):
